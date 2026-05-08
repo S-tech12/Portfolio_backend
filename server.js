@@ -1,7 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const nodemailer = require('nodemailer');
 const cors = require('cors');
+const { Resend } = require('resend');
 require('dotenv').config();
 
 const app = express();
@@ -23,74 +23,62 @@ app.get("/", (req, res) => {
   res.send("Backend Running...");
 });
 
-
 // MongoDB Connection
 mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('MongoDB connected...'))
-  .catch(err => console.log('MongoDB connection error:', err));
+  .then(() => console.log("MongoDB connected..."))
+  .catch(err => console.log("MongoDB connection error:", err));
 
 // Message Schema
 const messageSchema = new mongoose.Schema({
   email: String,
   message: String,
-  date: { type: Date, default: Date.now }
+  date: {
+    type: Date,
+    default: Date.now
+  }
 });
 
-const Message = mongoose.model('PortFolioMessage', messageSchema);
+const Message = mongoose.model("PortFolioMessage", messageSchema);
 
-// Nodemailer Transporter
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS
-  },
-  connectionTimeout: 10000,
-  greetingTimeout: 10000,
-  socketTimeout: 10000
-});
+// Resend Configuration
+const resend = new Resend(process.env.RESEND_API_KEY);
 
-// contact Route
+// Contact Route
 app.post('/api/contact', async (req, res) => {
 
   const { email, message } = req.body;
 
   try {
 
-    // Save to DB
-    const newMessage = new Message({ email, message });
+    console.log("Route Hit");
+
+    // Save Message in MongoDB
+    const newMessage = new Message({
+      email,
+      message
+    });
+
     await newMessage.save();
 
-    // Verify SMTP
-    await transporter.verify();
+    console.log("Message saved in DB");
 
-    // Verify SMTP Connection
-    await transporter.verify();
-
-    console.log("SMTP Connected");
-    
-    // Mail options
-    const mailOptions = {
-      from: process.env.EMAIL_USER,
+    // Send Email Using Resend
+    const data = await resend.emails.send({
+      from: 'onboarding@resend.dev',
       to: process.env.RECEIVER_EMAIL,
-      replyTo: email,
       subject: `New Portfolio Message from ${email}`,
       text: `
-You have received a new message.
+You have received a new portfolio message.
 
-Email: ${email}
+Sender Email:
+${email}
 
 Message:
 ${message}
 `
-    };
+    });
 
-    // Send mail
-    const info = await transporter.sendMail(mailOptions);
-
-    console.log("Mail sent:", info.response);
+    console.log("Email Sent:", data);
 
     res.status(200).json({
       success: true,
@@ -110,7 +98,9 @@ ${message}
 
 });
 
+// Server
 const PORT = process.env.PORT || 5000;
+
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
