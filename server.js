@@ -5,14 +5,24 @@ const cors = require('cors');
 require('dotenv').config();
 
 const app = express();
+
+// Middleware
 app.use(express.json());
 
 app.use(cors({
   origin: [
     "http://localhost:5173",
     process.env.FRONTEND_URL
-  ]
+  ],
+  methods: ["GET", "POST"],
+  allowedHeaders: ["Content-Type"]
 }));
+
+// Test Route
+app.get("/", (req, res) => {
+  res.send("Backend Running...");
+});
+
 
 // MongoDB Connection
 mongoose.connect(process.env.MONGO_URI)
@@ -30,14 +40,19 @@ const Message = mongoose.model('PortFolioMessage', messageSchema);
 
 // Nodemailer Transporter
 const transporter = nodemailer.createTransport({
-  service: 'gmail',
+  host: "smtp.gmail.com",
+  port: 465,
+  secure: true,
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS
-  }
+  },
+  connectionTimeout: 10000,
+  greetingTimeout: 10000,
+  socketTimeout: 10000
 });
 
-// Routes
+// contact Route
 app.post('/api/contact', async (req, res) => {
 
   const { email, message } = req.body;
@@ -51,6 +66,11 @@ app.post('/api/contact', async (req, res) => {
     // Verify SMTP
     await transporter.verify();
 
+    // Verify SMTP Connection
+    await transporter.verify();
+
+    console.log("SMTP Connected");
+    
     // Mail options
     const mailOptions = {
       from: process.env.EMAIL_USER,
