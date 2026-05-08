@@ -6,10 +6,12 @@ require('dotenv').config();
 
 const app = express();
 app.use(express.json());
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL || '*',
-  methods: ['GET', 'POST'],
-  credentials: true
+  origin: [
+    "http://localhost:5173",
+    process.env.FRONTEND_URL
+  ]
 }));
 
 // MongoDB Connection
@@ -37,35 +39,55 @@ const transporter = nodemailer.createTransport({
 
 // Routes
 app.post('/api/contact', async (req, res) => {
+
   const { email, message } = req.body;
 
   try {
-    // 1. Save to Database
+
+    // Save to DB
     const newMessage = new Message({ email, message });
     await newMessage.save();
 
-    // 2. Send Email
+    // Verify SMTP
+    await transporter.verify();
+
+    // Mail options
     const mailOptions = {
-      from: `"${email}" <${process.env.EMAIL_USER}>`,
+      from: process.env.EMAIL_USER,
       to: process.env.RECEIVER_EMAIL,
       replyTo: email,
       subject: `New Portfolio Message from ${email}`,
-      text: `You have received a new message from your portfolio contact form:\n\nEmail: ${email}\nMessage: ${message}`
+      text: `
+You have received a new message.
+
+Email: ${email}
+
+Message:
+${message}
+`
     };
 
-    transporter.sendMail(mailOptions, (error, info) => {
-      if (error) {
-        console.log('Email error:', error);
-        return res.status(500).json({ success: false, message: 'Message saved but email failed to send.' });
-      }
-      console.log('Email sent:', info.response);
-      res.status(200).json({ success: true, message: 'Message sent successfully!' });
+    // Send mail
+    const info = await transporter.sendMail(mailOptions);
+
+    console.log("Mail sent:", info.response);
+
+    res.status(200).json({
+      success: true,
+      message: "Message sent successfully!"
     });
 
   } catch (error) {
-    console.log('Server error:', error);
-    res.status(500).json({ success: false, message: 'Server error. Please try again later.' });
+
+    console.log("FULL ERROR:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Email failed."
+    });
+
   }
+
 });
 
 const PORT = process.env.PORT || 5000;
